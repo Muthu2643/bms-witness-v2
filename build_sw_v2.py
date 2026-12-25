@@ -1,6 +1,7 @@
 """v2.0 Automated Vitis 2026.2 CLI build script.
 Run via:
-  C:\\AMDDesignTools\\2026.2\\Vitis\\bin\\vitis.bat -s C:\\bms_build_v2\\build_sw_v2.py
+  cmd /c "call C:\AMDDesignTools\2026.2\Vitis\settings64.bat && C:\AMDDesignTools\2026.2\Vitis\bin\vitis.bat -s C:\dev\bms-witness-v2\build_sw_v2.py"
+Or double-click / run build_sw_v2.bat.
 """
 
 import os
