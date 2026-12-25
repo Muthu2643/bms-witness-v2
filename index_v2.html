@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BMS Witness v2.0 — FPGA TinyML + Hardware Passport Gate</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #111a2e; --border: #22304f;
+      --text: #e2e8f0; --muted: #94a3b8;
+      --green: #10b981; --red: #ef4444; --amber: #f59e0b; --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    .header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .pill {
+      padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 0.85rem;
+      background: #1e293b; border: 1px solid var(--border);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .val { font-size: 1.75rem; font-weight: 700; margin-top: 6px; }
+    .ok { color: var(--green); } .bad { color: var(--red); } .info { color: var(--blue); } .warn { color: var(--amber); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
+    button {
+      background: #1e293b; color: var(--text); border: 1px solid var(--border);
+      padding: 9px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+    }
+    button:hover { border-color: var(--blue); }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.danger.active { background: #dc2626; border-color: #f87171; color: #fff; }
+    .two-col { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+    svg { width: 100%; height: 190px; background: #090f1d; border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>BMS Witness v2.0 — FPGA TinyML + Hardware Battery Passport Gate</h1>
+        <div class="sub">Artix-7 DSP48E1 Int8 MLP + XADC Monitor + Non-Bypassable RTL Witness &amp; SHA-256 + ECDSA P-256</div>
+      </div>
+      <div id="connPill" class="pill">Connecting...</div>
+    </div>
+
+    <div class="controls">
+      <span class="label" style="margin-right:4px;">Scenario:</span>
+      <button id="btn-HONEST" onclick="setMode('HONEST')">1. Honest BMS</button>
+      <button id="btn-LIE" class="danger" onclick="setMode('LIE')">2. Firmware Lie (95%)</button>
+      <button id="btn-REPLAY" class="danger" onclick="setMode('REPLAY')">3. Replay</button>
+      <button id="btn-ROLLBACK" class="danger" onclick="setMode('ROLLBACK')">4. Rollback</button>
+      <button id="btn-PACK_SWAP" class="danger" onclick="setMode('PACK_SWAP')">5. Pack Swap</button>
+      <button id="btn-FAULT_TRIP" class="danger" onclick="setMode('FAULT_TRIP')">6. Thermal / ISC Trip</button>
+      <span style="flex:1"></span>
+      <button onclick="ctrl('play')">Play</button>
+      <button onclick="ctrl('pause')">Pause</button>
+      <button onclick="ctrl('reset')">Reset</button>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Untrusted BMS Claim</div>
+        <div id="claimVal" class="val info">--%</div>
+        <div id="packSeq" class="sub">Seq: -- | Pack: --</div>
+      </div>
+      <div class="card">
+        <div class="label">RTL TinyML SoH</div>
+        <div id="witVal" class="val">--%</div>
+        <div id="vitVal" class="sub">V: -- mV | I: -- mA | T: -- C</div>
+      </div>
+      <div class="card">
+        <div class="label">TinyML Anomaly / XADC</div>
+        <div id="anomVal" class="val info">0 / 255</div>
+        <div id="xadcVal" class="sub">XADC Die Temp: -- C</div>
+      </div>
+      <div class="card">
+        <div class="label">Hardware Speedup</div>
+        <div id="spdVal" class="val ok">--</div>
+        <div id="cycVal" class="sub">RTL: -- cyc | SW: -- cyc</div>
+      </div>
+      <div class="card">
+        <div class="label">RTL Witness Gate</div>
+        <div id="verdictVal" class="val">--</div>
+        <div id="reasonVal" class="sub">Reason: --</div>
+      </div>
+      <div class="card">
+        <div class="label">ECDSA P-256 Proof</div>
+        <div id="sigVal" class="val">--</div>
+        <div id="pkSource" class="sub">Key: --</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="label" style="margin-bottom:8px;">Claimed SoH (Blue) vs. RTL TinyML SoH (Green)</div>
+        <svg id="chart" viewBox="0 0 600 190"></svg>
+      </div>
+      <div class="card">
+        <div class="label" style="margin-bottom:8px;">Hardware-Gated ECDSA Signature (64-Byte Hex)</div>
+        <p class="sub" style="margin-top:0;">
+          `hw_witness_gate.v` locks monotonic `seq`, `pack_id`, `±3.0%` tolerance, and `hw_safety_trip.v` in FPGA flip-flops before enabling `sha256_rtl_core.v` and P-256 signing.
+        </p>
+        <div style="margin-top:8px; word-break:break-all;"><code id="sigHex">--</code></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label" style="margin-bottom:10px;">Live Verification Audit Log</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Seq</th><th>Pack</th><th>Claim</th><th>TinyML SoH</th><th>Anom</th><th>RTL / SW Cyc</th><th>Verdict</th><th>Reason</th><th>ECDSA P-256</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function setMode(mode) {
+      await fetch('/api/mode', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})});
+      refresh();
+    }
+    async function ctrl(action) {
+      await fetch('/api/control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action})});
+      refresh();
+    }
+    function drawChart(hist) {
+      const svg = document.getElementById('chart');
+      if (!hist || hist.length < 2) { svg.innerHTML = ''; return; }
+      const W = 600, H = 190, pad = 16;
+      const toY = v => H - pad - ((Math.max(60, Math.min(105, v)) - 60) / 45) * (H - 2 * pad);
+      const stepX = (W - 2 * pad) / Math.max(1, hist.length - 1);
+      let ptsClaim = '', ptsWit = '';
+      hist.forEach((p, i) => {
+        const x = pad + i * stepX;
+        ptsClaim += `${x.toFixed(1)},${toY(p.claim).toFixed(1)} `;
+        ptsWit   += `${x.toFixed(1)},${toY(p.wit).toFixed(1)} `;
+      });
+      svg.innerHTML = `
+        <line x1="16" y1="${toY(100)}" x2="584" y2="${toY(100)}" stroke="#1e293b" stroke-dasharray="4" />
+        <line x1="16" y1="${toY(80)}"  x2="584" y2="${toY(80)}"  stroke="#1e293b" stroke-dasharray="4" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${ptsClaim}" />
+        <polyline fill="none" stroke="#10b981" stroke-width="2.5" points="${ptsWit}" />
+      `;
+    }
+    async function refresh() {
+      try {
+        const res = await fetch('/api/state');
+        const data = await res.json();
+        const L = data.latest;
+        document.getElementById('connPill').textContent = L.sim ? 'OFFLINE SIM MODE (INT8 + P-256)' : 'LIVE ARTY A7-35T (COM4)';
+        document.getElementById('claimVal').textContent = `${L.claim_soh}%`;
+        document.getElementById('witVal').textContent = `${L.wit_soh}%`;
+        document.getElementById('packSeq').textContent = `Seq: ${L.seq} | Pack: ${L.pack_id}`;
+        document.getElementById('vitVal').textContent = `V: ${L.mV} mV | I: ${L.mA} mA | T: ${(L.dC / 10).toFixed(1)} C`;
+
+        const aEl = document.getElementById('anomVal');
+        aEl.textContent = `${L.anom_score} / 255`;
+        aEl.className = 'val ' + (L.anom_score >= 128 ? 'bad' : 'ok');
+        document.getElementById('xadcVal').textContent = `XADC Die Temp: ${L.xadc_temp_c} C`;
+
+        document.getElementById('spdVal').textContent = L.speedup;
+        document.getElementById('cycVal').textContent = `RTL: ${L.hw_cycles} cyc | SW: ${L.sw_cycles || '--'} cyc`;
+
+        const vEl = document.getElementById('verdictVal');
+        vEl.textContent = L.verdict;
+        vEl.className = 'val ' + (L.verdict === 'APPROVED' ? 'ok' : 'bad');
+        document.getElementById('reasonVal').textContent = `Reason: ${L.reason}`;
+
+        const sEl = document.getElementById('sigVal');
+        sEl.textContent = L.sig_valid ? 'VALID' : 'BLOCKED';
+        sEl.className = 'val ' + (L.sig_valid ? 'ok' : 'bad');
+        document.getElementById('pkSource').textContent = L.pubkey_source;
+        document.getElementById('sigHex').textContent = L.sig_hex || '--';
+
+        ['HONEST', 'LIE', 'REPLAY', 'ROLLBACK', 'PACK_SWAP', 'FAULT_TRIP'].forEach(m => {
+          const b = document.getElementById('btn-' + m);
+          if (b) b.classList.toggle('active', L.mode === m);
+        });
+        drawChart(data.history);
+        document.getElementById('logBody').innerHTML = data.logs.map(r => `
+          <tr>
+            <td>${r.seq}</td><td>${r.pack_id}</td><td>${r.claim_soh}%</td><td>${r.wit_soh}%</td>
+            <td class="${r.anom_score >= 128 ? 'bad' : 'ok'}">${r.anom_score}</td>
+            <td>${r.hw_cycles} / ${r.sw_cycles || '--'}</td>
+            <td class="${r.verdict === 'APPROVED' ? 'ok' : 'bad'}"><b>${r.verdict}</b></td>
+            <td>${r.reason}</td>
+            <td class="${r.sig_valid ? 'ok' : 'bad'}">${r.sig_valid ? 'VALID' : 'NO SIG'}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        document.getElementById('connPill').textContent = 'Disconnected';
+      }
+    }
+    setInterval(refresh, 500);
+    refresh();
+  </script>
+</body>
+</html>

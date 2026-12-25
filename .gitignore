@@ -1,0 +1,31 @@
+# Vivado / Vitis / XSim generated artifacts
+.Xil/
+arty_bms_hw/
+xsim.dir/
+*.log
+*.jou
+*.dmp
+*.pb
+*.bit
+*.xsa
+*.elf
+*.str
+clockInfo.txt
+vivado_featurestore.json
+tight_setup_hold_pins.txt
+
+# Simulation & C build outputs
+*.vvp
+*.vcd
+*.exe
+*.o
+*.out
+
+# Python & IDE
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.pytest_cache/
+.vercel/
+.env

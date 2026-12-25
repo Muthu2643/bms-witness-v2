@@ -1,0 +1,49 @@
+name: BMS Witness v2 CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  rtl-simulation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Compile and run Verilog testbench
+        working-directory: rtl
+        run: |
+          iverilog -g2012 -o bms_v2_sim.vvp \
+            sha256_rtl_core.v \
+            hw_safety_trip.v \
+            hw_witness_gate.v \
+            tinyml_dsp_accel.v \
+            axi_bms_witness_ip.v \
+            tb_bms_v2.v
+          vvp bms_v2_sim.vvp | tee sim_output.txt
+          grep -q "ALL RTL VERIFICATION TESTS PASSED!" sim_output.txt
+
+  c-firmware-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run C TinyML & SHA-256 golden tests
+        run: |
+          gcc -Wall -Wextra -O2 test_sw_bench.c tinyml_sw.c -o test_sw_bench
+          ./test_sw_bench | tee c_output.txt
+          grep -q "ALL C GOLDEN & BIT-EXACT RTL MATCH TESTS PASSED!" c_output.txt
+          gcc -Wall -Wextra -O2 test_witness.c witness.c -lm -o test_witness
+          ./test_witness | tee witness_output.txt
+          grep -q "ALL 6 WITNESS UNIT TESTS PASSED!" witness_output.txt
+
+  python-sim-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Verify SimModel and export script
+        run: |
+          uv run --with numpy --with cryptography python -c "from dashboard_v2 import SimModel; m = SimModel('rtl'); print('SimModel step:', m.step(1, 4026, -500, 260, 990, 1))"
+          uv run --with numpy python scripts/export_web_demo.py
