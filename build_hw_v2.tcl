@@ -144,6 +144,9 @@ connect_bd_net $btn0_port [get_bd_pins axi_bms_witness_ip_0/btn0_reset]
 connect_bd_net $led_port  [get_bd_pins axi_bms_witness_ip_0/led0_rgb]
 connect_bd_net $trip_port [get_bd_pins axi_bms_witness_ip_0/trip_pin_out]
 
+# Lower fabric clock from 100 MHz to 80 MHz (12.5 ns period) so TinyML MAC tree meets WNS > 0 cleanly
+set_property -dict [list CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {80.000}] [get_bd_cells clk_wiz_1]
+
 # 5. Validate, Wrap, In-Process Synth -> Place -> Route -> Reports -> Bitstream -> XSA
 validate_bd_design
 save_bd_design
